@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign-in Error</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #f8faff;
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .box {
+            background: white;
+            border: 1px solid #e6eaf2;
+            border-radius: 12px;
+            padding: 36px 32px;
+            max-width: 420px;
+            text-align: center;
+            box-shadow: 0 4px 20px rgba(10, 22, 40, 0.06);
+        }
+        .icon {
+            width: 56px;
+            height: 56px;
+            background: #fff1f1;
+            color: #d63838;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 16px;
+        }
+        h1 { margin: 0 0 8px; color: #0a1628; font-size: 22px; }
+        p { color: #5a6478; line-height: 1.55; margin: 0 0 20px; }
+        a {
+            display: inline-block;
+            padding: 10px 22px;
+            background: #0070f2;
+            color: white;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 14px;
+        }
+        a:hover { background: #005fd1; }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <div class="icon">
+            <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                <circle cx="14" cy="14" r="12" stroke="currentColor" stroke-width="2"/>
+                <path d="M14 8V15M14 19V18.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+        </div>
+        <h1>Couldn't sign you in</h1>
+        <p>Something went wrong while signing you in. Please try again.</p>
+        <a href="/">Back to home</a>
+    </div>
+</body>
+</html>

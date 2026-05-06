@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Code Generation Agent</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' rx='8' fill='%230070F2'/><path d='M10 20L15 15V25Z' fill='white'/><path d='M18 12H22V28H18Z' fill='white'/><path d='M25 15L30 20L25 25Z' fill='white'/></svg>">
+    <link rel="stylesheet" href="/static/codegen.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+</head>
+<body>
+    <div class="container codegen-container">
+        <header>
+            <div class="logo">
+                <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+                    <rect width="40" height="40" rx="8" fill="#0070F2"/>
+                    <path d="M10 20L15 15V25L10 20Z" fill="white"/>
+                    <path d="M18 12H22V28H18V12Z" fill="white"/>
+                    <path d="M25 15L30 20L25 25V15Z" fill="white"/>
+                </svg>
+                <div>
+                    <h1>Code Generation Agent</h1>
+                    <p class="subtitle">AI-powered code generation with syntax validation</p>
+                </div>
+            </div>
+            {% if user and user.is_authenticated %}
+            <div class="user-menu">
+                {% if user.profile_image_url %}
+                <img class="user-avatar" src="{{ user.profile_image_url }}" alt="">
+                {% else %}
+                <div class="user-avatar user-avatar-fallback">
+                    {{ (user.first_name or user.email or 'U')[0]|upper }}
+                </div>
+                {% endif %}
+                <div class="user-info">
+                    <div class="user-name">
+                        {% if user.first_name or user.last_name %}
+                            {{ user.first_name or '' }} {{ user.last_name or '' }}
+                        {% else %}
+                            {{ user.email or 'Signed in' }}
+                        {% endif %}
+                    </div>
+                    {% if user.email and (user.first_name or user.last_name) %}
+                    <div class="user-email">{{ user.email }}</div>
+                    {% endif %}
+                </div>
+                <a href="{{ url_for('github.logout') }}" class="logout-btn" title="Sign out">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                        <path d="M10 4V3C10 2.448 9.552 2 9 2H3C2.448 2 2 2.448 2 3V13C2 13.552 2.448 14 3 14H9C9.552 14 10 13.552 10 13V12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                        <path d="M6 8H14M14 8L11.5 5.5M14 8L11.5 10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span>Sign out</span>
+                </a>
+            </div>
+            {% endif %}
+        </header>
+
+        <main class="codegen-main">
+            <div class="codegen-input-section">
+                <div class="codegen-controls">
+                    <div class="language-select-wrapper">
+                        <label for="language-select">Language</label>
+                        <select id="language-select">
+                            {% for lang in languages %}
+                            <option value="{{ lang }}" {% if lang == 'Python' %}selected{% endif %}>{{ lang }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button id="clear-btn" class="btn-secondary" onclick="clearHistory()">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                            <path d="M2 4H14M5 4V3C5 2.448 5.448 2 6 2H10C10.552 2 11 2.448 11 3V4M6 7V12M10 7V12M3 4L4 14H12L13 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        Clear Chat
+                    </button>
+                </div>
+                <div class="chat-input-row">
+                    <textarea
+                        id="requirement-input"
+                        placeholder="Describe the code you need... (e.g., 'Write a function that sorts a list of numbers using merge sort')"
+                        rows="2"
+                        maxlength="4000"
+                    ></textarea>
+                    <button id="send-btn" onclick="generateCode()">
+                        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+                            <path d="M2 9L16 2L9 16L8 10L2 9Z" fill="currentColor"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div id="chat-messages" class="chat-messages">
+                <div class="chat-welcome">
+                    <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+                        <rect width="48" height="48" rx="12" fill="#EBF5FF"/>
+                        <path d="M16 18L22 24L16 30" stroke="#0070F2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M24 30H32" stroke="#0070F2" stroke-width="2.5" stroke-linecap="round"/>
+                    </svg>
+                    <h3>Ready to generate code</h3>
+                    <p>Describe what you need and select a programming language. You can refine your code through follow-up messages.</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const requirementInput = document.getElementById('requirement-input');
+        const sendBtn = document.getElementById('send-btn');
+        const chatMessages = document.getElementById('chat-messages');
+        const languageSelect = document.getElementById('language-select');
+        let lastGeneratedCode = '';
+        let lastLanguage = '';
+
+        requirementInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                generateCode();
+            }
+        });
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function addUserMessage(text) {
+            const welcome = chatMessages.querySelector('.chat-welcome');
+            if (welcome) welcome.remove();
+
+            const msg = document.createElement('div');
+            msg.className = 'chat-msg user-msg';
+            msg.innerHTML = `<div class="msg-content"><p>${escapeHtml(text)}</p></div>`;
+            chatMessages.appendChild(msg);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function removeAllFollowupBoxes() {
+            chatMessages.querySelectorAll('.followup-box').forEach(el => el.remove());
+        }
+
+        function addFollowupBox() {
+            removeAllFollowupBoxes();
+
+            const box = document.createElement('div');
+            box.className = 'followup-box';
+            box.innerHTML = `
+                <div class="followup-header">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                        <path d="M8 1V15M1 8H15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                    </svg>
+                    <span>Got an error or want changes? Paste it below:</span>
+                </div>
+                <div class="followup-input-row">
+                    <textarea
+                        class="followup-input"
+                        placeholder="Paste error message here, or describe what you'd like to change..."
+                        rows="2"
+                        maxlength="4000"
+                    ></textarea>
+                    <button class="followup-send-btn" onclick="submitFollowup(this)">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                            <path d="M2 8L14 2L8 14L7 9L2 8Z" fill="currentColor"/>
+                        </svg>
+                    </button>
+                </div>`;
+
+            const textarea = box.querySelector('.followup-input');
+            textarea.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    submitFollowup(box.querySelector('.followup-send-btn'));
+                }
+            });
+
+            chatMessages.appendChild(box);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            textarea.focus();
+        }
+
+        async function submitFollowup(btn) {
+            const box = btn.closest('.followup-box');
+            const textarea = box.querySelector('.followup-input');
+            const feedback = textarea.value.trim();
+            if (!feedback) return;
+
+            const language = lastLanguage || languageSelect.value;
+
+            const isError = /error|exception|traceback|syntaxerror|typeerror|referenceerror|nameerror|valueerror|indexerror|keyerror|attributeerror|importerror|indentationerror|runtime|compile|failed|undefined|null pointer|segmentation|stack overflow/i.test(feedback);
+
+            let prompt;
+            if (isError) {
+                prompt = `I ran the following ${language} code and got this error:\n\n` +
+                    `Code:\n\`\`\`\n${lastGeneratedCode}\n\`\`\`\n\n` +
+                    `Error:\n${feedback}\n\n` +
+                    `Please fix the code to resolve this error. Return ONLY the corrected code.`;
+            } else {
+                prompt = `Here is the current ${language} code:\n\n` +
+                    `\`\`\`\n${lastGeneratedCode}\n\`\`\`\n\n` +
+                    `Please make the following changes: ${feedback}\n\n` +
+                    `Return ONLY the updated code.`;
+            }
+
+            box.remove();
+
+            addUserMessage(feedback);
+            addLoadingMessage();
+
+            const sendBtnMain = document.getElementById('send-btn');
+            sendBtnMain.disabled = true;
+
+            try {
+                const response = await fetch('/api/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ requirement: prompt, language }),
+                });
+
+                const data = await response.json();
+                removeLoadingMessage();
+
+                if (!response.ok || !data.success) {
+                    addErrorMessage(data.error || 'An unexpected error occurred.');
+                    return;
+                }
+
+                lastGeneratedCode = data.code;
+                lastLanguage = data.language;
+                addAssistantMessage(data.code, data.language, data.validation);
+                addFollowupBox();
+
+            } catch (err) {
+                removeLoadingMessage();
+                addErrorMessage('Network error. Please check your connection and try again.');
+            } finally {
+                sendBtnMain.disabled = false;
+            }
+        }
+
+        function addAssistantMessage(code, language, validation) {
+            const msg = document.createElement('div');
+            msg.className = 'chat-msg assistant-msg';
+
+            let validationHtml = '';
+            if (validation) {
+                if (validation.supported) {
+                    if (validation.valid) {
+                        validationHtml = `<span class="validation-badge valid">
+                            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="currentColor" stroke-width="1.5"/><path d="M4.5 7L6.5 9L9.5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            Valid syntax</span>`;
+                    } else {
+                        const errorDetails = validation.errors.map(e =>
+                            `Line ${e.line || '?'}: ${escapeHtml(e.message)}`
+                        ).join('\n');
+                        validationHtml = `<span class="validation-badge invalid" title="${escapeHtml(errorDetails)}">
+                            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="currentColor" stroke-width="1.5"/><path d="M5 5L9 9M9 5L5 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                            Syntax errors found</span>`;
+                    }
+                } else {
+                    validationHtml = `<span class="validation-badge unsupported">
+                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="currentColor" stroke-width="1.5"/><path d="M7 5V7.5M7 9.5V9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                        Validation not available</span>`;
+                }
+            }
+
+            const langMap = {
+                'Python': 'python', 'Java': 'java', 'JavaScript': 'javascript',
+                'C++': 'cpp', 'C#': 'csharp', 'Go': 'go', 'Ruby': 'ruby',
+                'TypeScript': 'typescript', 'Rust': 'rust', 'PHP': 'php',
+                'Swift': 'swift', 'Kotlin': 'kotlin'
+            };
+            const langClass = langMap[language] || 'plaintext';
+
+            msg.innerHTML = `
+                <div class="msg-content">
+                    <div class="code-header">
+                        <span class="code-lang">${escapeHtml(language)}</span>
+                        <div class="code-actions">
+                            ${validationHtml}
+                            <button class="copy-btn" onclick="copyCode(this)">
+                                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                                    <rect x="4" y="4" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
+                                    <path d="M10 4V2.5C10 1.948 9.552 1.5 9 1.5H2.5C1.948 1.5 1.5 1.948 1.5 2.5V9C1.5 9.552 1.948 10 2.5 10H4" stroke="currentColor" stroke-width="1.5"/>
+                                </svg>
+                                Copy
+                            </button>
+                        </div>
+                    </div>
+                    <pre class="code-block"><code class="language-${langClass}">${escapeHtml(code)}</code></pre>
+                </div>`;
+            msg.querySelectorAll('pre code').forEach(el => hljs.highlightElement(el));
+            chatMessages.appendChild(msg);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function addErrorMessage(text) {
+            const msg = document.createElement('div');
+            msg.className = 'chat-msg error-msg';
+            msg.innerHTML = `<div class="msg-content"><p>${escapeHtml(text)}</p></div>`;
+            chatMessages.appendChild(msg);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function addLoadingMessage() {
+            const msg = document.createElement('div');
+            msg.className = 'chat-msg assistant-msg loading-msg';
+            msg.id = 'loading-indicator';
+            msg.innerHTML = `<div class="msg-content"><div class="typing-indicator"><span></span><span></span><span></span></div></div>`;
+            chatMessages.appendChild(msg);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function removeLoadingMessage() {
+            const el = document.getElementById('loading-indicator');
+            if (el) el.remove();
+        }
+
+        async function generateCode() {
+            const requirement = requirementInput.value.trim();
+            if (!requirement) return;
+
+            const language = languageSelect.value;
+            requirementInput.value = '';
+            sendBtn.disabled = true;
+
+            removeAllFollowupBoxes();
+            addUserMessage(requirement);
+            addLoadingMessage();
+
+            try {
+                const response = await fetch('/api/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ requirement, language }),
+                });
+
+                const data = await response.json();
+                removeLoadingMessage();
+
+                if (!response.ok || !data.success) {
+                    addErrorMessage(data.error || 'An unexpected error occurred.');
+                    return;
+                }
+
+                lastGeneratedCode = data.code;
+                lastLanguage = data.language;
+                addAssistantMessage(data.code, data.language, data.validation);
+                addFollowupBox();
+
+            } catch (err) {
+                removeLoadingMessage();
+                addErrorMessage('Network error. Please check your connection and try again.');
+            } finally {
+                sendBtn.disabled = false;
+                requirementInput.focus();
+            }
+        }
+
+        async function clearHistory() {
+            try {
+                await fetch('/api/clear-history', { method: 'POST' });
+            } catch (e) {}
+
+            lastGeneratedCode = '';
+            lastLanguage = '';
+
+            chatMessages.innerHTML = `
+                <div class="chat-welcome">
+                    <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+                        <rect width="48" height="48" rx="12" fill="#EBF5FF"/>
+                        <path d="M16 18L22 24L16 30" stroke="#0070F2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M24 30H32" stroke="#0070F2" stroke-width="2.5" stroke-linecap="round"/>
+                    </svg>
+                    <h3>Ready to generate code</h3>
+                    <p>Describe what you need and select a programming language. You can refine your code through follow-up messages.</p>
+                </div>`;
+        }
+
+        function copyCode(btn) {
+            const codeBlock = btn.closest('.msg-content').querySelector('code');
+            navigator.clipboard.writeText(codeBlock.textContent).then(() => {
+                const origHtml = btn.innerHTML;
+                btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 7L6 10L11 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> Copied!`;
+                btn.classList.add('copied');
+                setTimeout(() => {
+                    btn.innerHTML = origHtml;
+                    btn.classList.remove('copied');
+                }, 2000);
+            });
+        }
+    </script>
+</body>
+</html>
